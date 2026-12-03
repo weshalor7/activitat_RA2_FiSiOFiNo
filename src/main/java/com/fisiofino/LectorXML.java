@@ -63,7 +63,7 @@ public class LectorXML {
             String nomAt = at.getNodeName();
             String valorAt = at.getTextContent();
 
-            // Telèfon i correu electrònic
+            // Telèfon i correu electrònic en <telecom value="tel:..." /> o <telecom value="mailto:..." />
             if (nomNode.equals("telecom") && p != null) {
                 if (valorAt.startsWith("tel:")) {
                     p.setTelephone(valorAt.substring(4));
@@ -72,26 +72,19 @@ public class LectorXML {
                 }
             }
 
-            // DNI/NIE real del pacient (ignorant els codis DOC-...)
-           if (nomNode.equals("id") && nomAt.equals("extension") && p != null && mp == null) {
-    if (!valorAt.startsWith("DOC-") && !valorAt.startsWith("PAC-") && p.getDni() == null) {
-        p.setDni(valorAt);
-    }
-}
-
-            // Data de naixement (YYYYMMDD)
+            // Data de naixement en <birthTime value="YYYYMMDD" />
             if (nomNode.equals("birthTime") && nomAt.equals("value") && p != null) {
                 if (valorAt.length() >= 8) {
                     p.setBirthDate(LocalDate.parse(valorAt.substring(0, 8), DateTimeFormatter.BASIC_ISO_DATE));
                 }
             }
 
-            // Gènere
+            // Gènere en <administrativeGenderCode code="M/F" />
             if (nomNode.equals("administrativeGenderCode") && nomAt.equals("code") && p != null) {
                 p.setGender(valorAt);
             }
 
-            // Codi SNOMED i nom de la malaltia dins de <problem>
+            // Codi SNOMED, nom i estat de la malaltia dins de <problem>
             if (mp != null) {
                 if ((nomNode.equals("code") || nomNode.equals("value")) && nomAt.equals("code") && mp.getCode() == null) {
                     mp.setCode(valorAt);
@@ -117,6 +110,9 @@ public class LectorXML {
                         break;
                     case "family":
                         p.setFamilyName(text);
+                        break;
+                    case "dni":
+                        p.setDni(text);
                         break;
                     case "streetAddressLine":
                         p.setAddress(text);
