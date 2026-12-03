@@ -1,29 +1,47 @@
 package com.fisiofino.database;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Properties;
 
-/**** AQUESTA CLASSE DEFINEIX LA CONNEXIÓ I EL DATASOURCE */
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 
 public class Connexio {
 
-    /**************
-     * S'HA D'IMPLEMENTAR TOT INCLOSES LES FUNCIONS
-     * DEFINIDES A SOTA
-     ********************/
+    private static HikariDataSource dataSource;
 
-    /**
-     * Inicia el pool de connexions amb el fitxer de configuració EXTERN (fora del jar).
-     *
-     * @param connPropertiesPath ruta del fitxer conn.properties (absoluta o relativa al directori de
-     *                           treball). Conté DB_URL, DB_USER, DB_PASSWORD i DB_MAX_POOL; com que
-     *                           inclou la contrasenya, no s'ha de pujar al repositori.
-     */
     public static void iniciaConnexio(String connPropertiesPath) throws IOException {
-        /************* HAS DE COMPLETAR EL CODI ******************/
+        Properties props = new Properties();
+        try (InputStream is = Files.newInputStream(Path.of(connPropertiesPath))) {
+            props.load(is);
+        }
+
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(props.getProperty("DB_URL"));
+        config.setUsername(props.getProperty("DB_USER"));
+        config.setPassword(props.getProperty("DB_PASSWORD"));
+
+        int maxPool = Integer.parseInt(props.getProperty("DB_MAX_POOL", "4"));
+        config.setMaximumPoolSize(maxPool);
+
+        dataSource = new HikariDataSource(config);
+    }
+
+    public static Connection getConnection() throws SQLException {
+        if (dataSource == null) {
+            throw new SQLException("El pool de connexions no s'ha inicialitzat.");
+        }
+        return dataSource.getConnection();
     }
 
     public static void tancaConnexio() {
-        /************* HAS DE COMPLETAR EL CODI ******************/
+        if (dataSource != null && !dataSource.isClosed()) {
+            dataSource.close();
+        }
     }
-
 }

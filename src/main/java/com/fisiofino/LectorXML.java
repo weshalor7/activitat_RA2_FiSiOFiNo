@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,113 +23,156 @@ import org.xml.sax.SAXException;
 import com.fisiofino.model.MalaltiaPacient;
 import com.fisiofino.model.Pacient;
 
-/**
- * Llegeix un XML amb DOM i en mostra el contingut sense conèixer-ne l'estructura.
- *
- * Important: amb DOM, builder.parse() llegeix TOT el fitxer i construeix l'arbre
- * sencer en memòria. Només després el recorrem i el mostrem.
- */
 public class LectorXML {
-    static Pacient p;
 
+    static Pacient p;
     static MalaltiaPacient mp;
 
     public static List<Pacient> llegirPacients(Path entradaXML) throws IOException, ParserConfigurationException, SAXException {
-            Document doc = obtenirDocument(entradaXML);
-            Element arrel = doc.getDocumentElement();
-            List<Pacient> pacients = new ArrayList<>();
-
-            // Comencem el recorregut recursiu per l'arrel, al nivell 0
-            recorrer(arrel, 0,pacients,new ArrayList<>());
-            return pacients;
+        Document doc = obtenirDocument(entradaXML);
+        Element arrel = doc.getDocumentElement();
+        List<Pacient> pacients = new ArrayList<>();
+        recorrer(arrel, 0, pacients, new ArrayList<>());
+        return pacients;
     }
 
     public static List<MalaltiaPacient> llegirMalalties(Path entradaXML) throws IOException, ParserConfigurationException, SAXException {
-            Document doc = obtenirDocument(entradaXML);
-            Element arrel = doc.getDocumentElement();
-            List<MalaltiaPacient> malalties = new ArrayList<>();
-
-            // Comencem el recorregut recursiu per l'arrel, al nivell 0
-            recorrer(arrel, 0,new ArrayList<>(),malalties);
-            return malalties;
+        Document doc = obtenirDocument(entradaXML);
+        Element arrel = doc.getDocumentElement();
+        List<MalaltiaPacient> malalties = new ArrayList<>();
+        recorrer(arrel, 0, new ArrayList<>(), malalties);
+        return malalties;
     }
 
-    /**
-     * Carrega el fitxer XML (Path de NIO) i retorna l'arbre DOM.
-     * parse() no accepta un Path, per això li passem un InputStream de NIO.
-     */
-    public static Document obtenirDocument(Path entradaXML)
-            throws IOException, ParserConfigurationException, SAXException {
-
+    public static Document obtenirDocument(Path entradaXML) throws IOException, ParserConfigurationException, SAXException {
         DocumentBuilder builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-
         try (InputStream is = Files.newInputStream(entradaXML)) {
             Document doc = builder.parse(is);
-            doc.getDocumentElement().normalize();   // fusiona nodes de text adjacents
+            doc.getDocumentElement().normalize();
             return doc;
         }
     }
 
-    /**
-     * Recorre recursivament l'arbre a partir d'un node.
-     *  - Cas base 1: el node no és un element (text de la indentació) -> no fem res.
-     *  - Cas base 2: element fulla (només conté text) -> el mostrem i tornem.
-     *  - Cas recursiu: element pare -> el mostrem i explorem els seus fills.
-     *
-     * node:   node que estem visitant
-     * nivell: profunditat dins l'arbre (0 = arrel, 1 = registres com <alumne>..., 
-     *                                   2 = registres com <nom>)
-     */
     public static void recorrer(Node node, int nivell, List<Pacient> pacients, List<MalaltiaPacient> malPacients) {
-        
-        // Cas base 1: només tractem elements; els nodes de text de la indentació s'ignoren
         if (node.getNodeType() != Node.ELEMENT_NODE) return;
 
-        // Afegim els atributs de l'element (p. ex. id), sigui quin sigui el seu nom
         NamedNodeMap atributs = node.getAttributes();
         for (int i = 0; i < atributs.getLength(); i++) {
             Node at = atributs.item(i);
-            if (node.getNodeName().equals("telecom")) {
-/* AQUÍ TENIU UN EXEMPLE DE COM EXTREURE INFORMACIÓ D'ATRIBUTS
-                 if (at.getTextContent().contains("tel")) {
-                    p.setTelefon(at.getTextContent().substring(4));
+            String nomNode = node.getNodeName();
+            String nomAt = at.getNodeName();
+            String valorAt = at.getTextContent();
+
+            // Telèfon i correu electrònic
+            if (nomNode.equals("telecom") && p != null) {
+                if (valorAt.startsWith("tel:")) {
+                    p.setTelephone(valorAt.substring(4));
+                } else if (valorAt.startsWith("mailto:")) {
+                    p.setEmail(valorAt.substring(7));
                 }
-                if (at.getTextContent().contains("mailto")) {
-                    p.setMail(at.getTextContent().substring(7));
-                } */
             }
-            /******************** HAS DE COMPLETAR EL CODI ***************/
-        }
- 
-        // Cas base 2: element fulla (nom, cognoms...) -> mostrem nom i text a la mateixa línia
-        if (esFulla(node)) {
-/* AQUÍ TENIU UN EXEMPLE DE COM EXTREURE EL TEXT DELS ELEMENTS
-             if (node.getNodeName().equals("given")) {
-                p.setNom(node.getTextContent());
-            } */
-            return;
-        /****************** HAS DE COMPLETAR EL CODI ********************/
+
+            // DNI/NIE real del pacient (ignorant els codis DOC-...)
+           if (nomNode.equals("id") && nomAt.equals("extension") && p != null && mp == null) {
+    if (!valorAt.startsWith("DOC-") && !valorAt.startsWith("PAC-") && p.getDni() == null) {
+        p.setDni(valorAt);
+    }
+}
+
+            // Data de naixement (YYYYMMDD)
+            if (nomNode.equals("birthTime") && nomAt.equals("value") && p != null) {
+                if (valorAt.length() >= 8) {
+                    p.setBirthDate(LocalDate.parse(valorAt.substring(0, 8), DateTimeFormatter.BASIC_ISO_DATE));
+                }
+            }
+
+            // Gènere
+            if (nomNode.equals("administrativeGenderCode") && nomAt.equals("code") && p != null) {
+                p.setGender(valorAt);
+            }
+
+            // Codi SNOMED i nom de la malaltia dins de <problem>
+            if (mp != null) {
+                if ((nomNode.equals("code") || nomNode.equals("value")) && nomAt.equals("code") && mp.getCode() == null) {
+                    mp.setCode(valorAt);
+                }
+                if ((nomAt.equals("displayName") || nomAt.equals("name") || nomAt.equals("title")) && mp.getName() == null) {
+                    mp.setName(valorAt);
+                }
+                if (nomNode.equals("statusCode") && nomAt.equals("code")) {
+                    mp.setStatus(valorAt);
+                }
+            }
         }
 
-        // Element pare significa que creem un nou pacient
+        // Cas base 2: element fulla
+        if (esFulla(node)) {
+            String nomNode = node.getNodeName();
+            String text = node.getTextContent().trim();
+
+            if (p != null && mp == null) {
+                switch (nomNode) {
+                    case "given":
+                        p.setGivenName(text);
+                        break;
+                    case "family":
+                        p.setFamilyName(text);
+                        break;
+                    case "streetAddressLine":
+                        p.setAddress(text);
+                        break;
+                    case "city":
+                        p.setCity(text);
+                        break;
+                    case "postalCode":
+                        p.setPostalCode(text);
+                        break;
+                    case "country":
+                        p.setCountry(text);
+                        break;
+                }
+            }
+
+            if (mp != null) {
+                switch (nomNode) {
+                    case "name":
+                    case "displayName":
+                    case "text":
+                        if (mp.getName() == null && !text.isEmpty()) mp.setName(text);
+                        break;
+                    case "status":
+                        if (mp.getStatus() == null && !text.isEmpty()) mp.setStatus(text);
+                        break;
+                    case "treatment":
+                    case "medication":
+                    case "substanceAdministration":
+                        mp.setTreatment(text);
+                        break;
+                }
+            }
+            return;
+        }
+
         if (nivell == 1) {
             p = new Pacient();
-        } 
+        }
 
         if (node.getNodeName().equals("problem")) {
             mp = new MalaltiaPacient();
-
-           /* DESCOMENTEU SI HO COMENTEU NECESSARI, dependrà de la vostra implementació  
-           mp.setDniPacient(p.getDniNie());  */  // la informació del pacient <recordTarget> apareix abans dels <problem>
+            if (p != null) {
+                mp.setDniPacient(p.getDni());
+            }
         }
 
-        // Cas recursiu: explorem els fills un nivell més avall
         NodeList fills = node.getChildNodes();
         for (int i = 0; i < fills.getLength(); i++) {
-            recorrer(fills.item(i), nivell + 1,pacients,malPacients);
+            recorrer(fills.item(i), nivell + 1, pacients, malPacients);
         }
 
         if (node.getNodeName().equals("problem")) {
+            if (mp.getDniPacient() == null && p != null) {
+                mp.setDniPacient(p.getDni());
+            }
             malPacients.add(mp);
             mp = null;
         }
@@ -137,10 +182,6 @@ public class LectorXML {
         }
     }
 
-    /**
-     * Un element és fulla si no té cap fill de tipus element (només text, o res).
-     * Atenció: un element buit també es considera fulla.
-     */
     static boolean esFulla(Node node) {
         NodeList fills = node.getChildNodes();
         for (int i = 0; i < fills.getLength(); i++) {
